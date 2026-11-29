@@ -16,6 +16,22 @@ export class AuthService {
     private readonly config: ConfigService,
   ) {}
 
+  // Safe field selection to ensure passwordHash is never returned
+  private readonly safeUserSelect = {
+    id: true,
+    fullName: true,
+    email: true,
+    mobile: true,
+    dateOfBirth: true,
+    gender: true,
+    heightCm: true,
+    profileImage: true,
+    role: true,
+    status: true,
+    createdAt: true,
+    updatedAt: true,
+  } as const;
+
   async register(dto: RegisterDto) {
     const email = dto.email.trim().toLowerCase();
     const existing = await this.prisma.user.findUnique({ where: { email } });
@@ -24,7 +40,7 @@ export class AuthService {
     const passwordHash = await bcrypt.hash(dto.password, 12);
     const user = await this.prisma.user.create({
       data: { fullName: dto.fullName.trim(), email, passwordHash, role: 'MEMBER' },
-      select: { id: true, fullName: true, email: true, role: true, status: true, createdAt: true },
+      select: this.safeUserSelect,
     });
 
     return {
@@ -48,8 +64,15 @@ export class AuthService {
       id: user.id,
       fullName: user.fullName,
       email: user.email,
+      mobile: user.mobile,
+      dateOfBirth: user.dateOfBirth,
+      gender: user.gender,
+      heightCm: user.heightCm,
+      profileImage: user.profileImage,
       role: user.role,
       status: user.status,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
     };
     return {
       success: true,
@@ -61,7 +84,7 @@ export class AuthService {
   async getProfile(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, fullName: true, email: true, role: true, status: true, createdAt: true },
+      select: this.safeUserSelect,
     });
     if (!user || user.status !== 'ACTIVE') throw new UnauthorizedException('User is unavailable');
     return { success: true, data: user };
