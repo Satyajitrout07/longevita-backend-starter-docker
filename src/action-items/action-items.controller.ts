@@ -11,7 +11,11 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { Request } from 'express';
-import { ApiBearerAuth, ApiTags, ApiQuery } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiTags,
+  ApiQuery,
+} from '@nestjs/swagger';
 import { ActionItemStatus } from '@prisma/client';
 
 import { ActionItemsService } from './action-items.service';
@@ -19,7 +23,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 interface AuthenticatedRequest extends Request {
   user: {
-    id: string;
+    sub: string;
   };
 }
 
@@ -56,7 +60,7 @@ export class ActionItemsController {
     }
 
     return this.actionItemsService.findAll(
-      req.user.id,
+      req.user.sub,
       status as ActionItemStatus | undefined,
     );
   }
@@ -69,7 +73,7 @@ export class ActionItemsController {
     @Req() req: AuthenticatedRequest,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.actionItemsService.complete(req.user.id, id);
+    return this.actionItemsService.complete(req.user.sub, id);
   }
 
   /**
@@ -80,6 +84,6 @@ export class ActionItemsController {
     @Req() req: AuthenticatedRequest,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.actionItemsService.dismiss(req.user.id, id);
+    return this.actionItemsService.dismiss(req.user.sub, id);
   }
 }
