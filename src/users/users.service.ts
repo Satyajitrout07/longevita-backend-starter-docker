@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service';
+import { bmiForWeight } from '../biomarkers/bmi.util';
 import { UpdateUserProfileDto } from './dto/update-user-profile.dto';
 
 @Injectable()
@@ -105,6 +106,24 @@ export class UsersService {
         user.heightCm,
     );
 
+    const [metricsRecorded, latestReading, latestWeight] = await Promise.all([
+      this.prisma.biomarkerReading.count({ where: { userId } }),
+      this.prisma.biomarkerReading.findFirst({
+        where: { userId },
+        orderBy: { recordedAt: 'desc' },
+        select: { recordedAt: true },
+      }),
+      this.prisma.biomarkerReading.findFirst({
+        where: { userId, metric: 'WEIGHT' },
+        orderBy: { recordedAt: 'desc' },
+        select: { value: true },
+      }),
+    ]);
+
+    const bmi = latestWeight
+      ? bmiForWeight(latestWeight.value, user.heightCm)
+      : { bmi: null, bmiCategory: null };
+
     return {
       success: true,
       data: {
@@ -119,7 +138,11 @@ export class UsersService {
           profileComplete,
           healthScore: null,
           lastCheckup: null,
-          metricsRecorded: 0,
+          metricsRecorded,
+          latestWeightKg: latestWeight?.value ?? null,
+          bmi: bmi.bmi,
+          bmiCategory: bmi.bmiCategory,
+          lastMetricAt: latestReading?.recordedAt ?? null,
         },
       },
     };

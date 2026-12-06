@@ -19,6 +19,14 @@ enum UserStatus {
   DISABLED
 }
 
+enum BiomarkerMetric {
+  WEIGHT
+  HEART_RATE
+  BLOOD_GLUCOSE
+  BLOOD_PRESSURE
+  TEMPERATURE
+}
+
 model User {
   id           String     @id @default(uuid()) @db.Uuid
   fullName     String     @map("full_name") @db.VarChar(120)
@@ -34,6 +42,26 @@ model User {
   createdAt    DateTime   @default(now()) @map("created_at")
   updatedAt    DateTime   @updatedAt @map("updated_at")
 
+  biomarkerReadings BiomarkerReading[]
+
   @@index([role, status])
   @@map("users")
+}
+
+model BiomarkerReading {
+  id             String          @id @default(uuid()) @db.Uuid
+  userId         String          @map("user_id") @db.Uuid
+  metric         BiomarkerMetric
+  value          Float
+  valueSecondary Float?          @map("value_secondary")
+  unit           String          @db.VarChar(16)
+  recordedAt     DateTime        @map("recorded_at")
+  note           String?         @db.VarChar(500)
+  createdAt      DateTime        @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, recordedAt])
+  @@index([userId, metric, recordedAt])
+  @@map("biomarker_readings")
 }
