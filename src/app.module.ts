@@ -5,6 +5,7 @@ import { PrismaModule } from './prisma/prisma.module';
 import { UsersModule } from './users/users.module';
 import { HealthTestsModule } from './health-tests/health-tests.module';
 import { BiomarkersModule } from './biomarkers/biomarkers.module';
+import { ActionItemsModule } from './action-items/action-items.module';
 import { AppController } from './app.controller';
 
 @Module({
@@ -15,6 +16,7 @@ import { AppController } from './app.controller';
     UsersModule,
     HealthTestsModule,
     BiomarkersModule,
+    ActionItemsModule,
   ],
   controllers: [AppController],
 })
