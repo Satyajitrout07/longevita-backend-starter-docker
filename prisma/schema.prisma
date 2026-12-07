@@ -33,6 +33,8 @@ enum BiomarkerType {
   WEIGHT
   CHOLESTEROL
   VITAMIN_D
+  BLOOD_GLUCOSE
+  TEMPERATURE
 }
 
 enum PlanStatus {
@@ -139,6 +141,7 @@ model BiomarkerReading {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([userId, recordedAt])
   @@index([userId, type, recordedAt])
   @@map("biomarker_readings")
 }

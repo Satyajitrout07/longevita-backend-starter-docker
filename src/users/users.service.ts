@@ -1,8 +1,10 @@
+
 import {
   Injectable,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
+
 import {
   ActionItemStatus,
   BiomarkerReading,
@@ -10,7 +12,9 @@ import {
   BookingStatus,
   PlanStatus,
 } from '@prisma/client';
+
 import { PrismaService } from '../prisma/prisma.service';
+import { bmiForWeight } from '../biomarkers/bmi.util';
 import { UpdateUserProfileDto } from './dto/update-user-profile.dto';
 
 @Injectable()
@@ -121,51 +125,106 @@ export class UsersService {
       unreadMessages,
       actionItems,
     ] = await Promise.all([
-      this.prisma.biomarkerReading.count({ where: { userId } }),
+      // Total biomarker readings
+      this.prisma.biomarkerReading.count({
+        where: { userId },
+      }),
+
+      // Latest reading for each biomarker type
       this.prisma.biomarkerReading.findMany({
         where: { userId },
         orderBy: { recordedAt: 'desc' },
         distinct: ['type'],
       }),
+
+      // Upcoming appointment
       this.prisma.healthTestBooking.findFirst({
         where: {
           userId,
-          status: { in: [BookingStatus.CONFIRMED, BookingStatus.PENDING] },
-          OR: [{ scheduledAt: { gte: now } }, { scheduledAt: null }],
+          status: {
+            in: [BookingStatus.CONFIRMED, BookingStatus.PENDING],
+          },
+          OR: [
+            { scheduledAt: { gte: now } },
+            { scheduledAt: null },
+          ],
         },
-        orderBy: [{ scheduledAt: 'asc' }, { createdAt: 'desc' }],
+        orderBy: [
+          { scheduledAt: 'asc' },
+          { createdAt: 'desc' },
+        ],
       }),
+
+      // Last completed booking
       this.prisma.healthTestBooking.findFirst({
-        where: { userId, status: BookingStatus.COMPLETED },
-        orderBy: { completedAt: 'desc' },
+        where: {
+          userId,
+          status: BookingStatus.COMPLETED,
+        },
+        orderBy: {
+          completedAt: 'desc',
+        },
       }),
+
+      // User subscription
       this.prisma.userSubscription.findUnique({
         where: { userId },
       }),
+
+      // Unread messages
       this.prisma.careMessage.count({
-        where: { userId, isRead: false },
+        where: {
+          userId,
+          isRead: false,
+        },
       }),
+
+      // Pending action items
       this.prisma.userActionItem.findMany({
-        where: { userId, status: ActionItemStatus.PENDING },
-        orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }],
+        where: {
+          userId,
+          status: ActionItemStatus.PENDING,
+        },
+        orderBy: [
+          { dueDate: 'asc' },
+          { createdAt: 'asc' },
+        ],
       }),
     ]);
 
+    // Create biomarker lookup map
     const markerMap = new Map<BiomarkerType, BiomarkerReading>(
-      latestMarkers.map((m) => [m.type, m]),
+      latestMarkers.map((marker) => [marker.type, marker]),
     );
 
-    const mostRecentMarkerDate = latestMarkers[0]?.recordedAt ?? null;
+    // Latest biomarker date
+    const mostRecentMarkerDate =
+      latestMarkers[0]?.recordedAt ?? null;
+
+    // Latest weight reading
+    const latestWeight = markerMap.get(BiomarkerType.WEIGHT);
+
+    // Calculate BMI from latest weight and user's height
+    const bmi = latestWeight
+      ? bmiForWeight(latestWeight.value, user.heightCm)
+      : {
+          bmi: null,
+          bmiCategory: null,
+        };
+
+    // Last checkup date
     const lastCheckup = this.pickLatestDate(
       lastCompletedBooking?.completedAt ?? null,
       mostRecentMarkerDate,
     );
 
+    // Calculate health score
     const healthScore = this.computeHealthScore(
       profileComplete,
       latestMarkers,
     );
 
+    // Format pending action items
     const nextSteps = actionItems.map((item) => ({
       id: item.id,
       key: item.key,
@@ -174,12 +233,14 @@ export class UsersService {
       dueDate: item.dueDate,
       daysRemaining: item.dueDate
         ? Math.ceil(
-            (item.dueDate.getTime() - now.getTime()) / (24 * 60 * 60 * 1000),
+            (item.dueDate.getTime() - now.getTime()) /
+              (24 * 60 * 60 * 1000),
           )
         : null,
       status: item.status,
     }));
 
+    // Add profile completion action if required
     if (
       !profileComplete &&
       !nextSteps.some((step) => step.key === 'complete_profile')
@@ -188,7 +249,8 @@ export class UsersService {
         id: 'profile-incomplete',
         key: 'complete_profile',
         title: 'Complete your health profile',
-        description: 'Add your mobile number, date of birth, gender, and height',
+        description:
+          'Add your mobile number, date of birth, gender, and height',
         dueDate: null,
         daysRemaining: null,
         status: ActionItemStatus.PENDING,
@@ -210,6 +272,10 @@ export class UsersService {
           healthScore,
           lastCheckup,
           metricsRecorded,
+          latestWeightKg: latestWeight?.value ?? null,
+          bmi: bmi.bmi,
+          bmiCategory: bmi.bmiCategory,
+          lastMetricAt: mostRecentMarkerDate,
         },
 
         nextAppointment: nextAppointment
@@ -233,12 +299,21 @@ export class UsersService {
         unreadMessages,
 
         recentMarkers: {
-          heartRate: this.formatMarker(markerMap.get(BiomarkerType.HEART_RATE)),
+          heartRate: this.formatMarker(
+            markerMap.get(BiomarkerType.HEART_RATE),
+          ),
+
           bloodPressure: this.formatMarker(
             markerMap.get(BiomarkerType.BLOOD_PRESSURE),
           ),
-          bmi: this.formatMarker(markerMap.get(BiomarkerType.BMI)),
-          vitaminD: this.formatMarker(markerMap.get(BiomarkerType.VITAMIN_D)),
+
+          bmi: this.formatMarker(
+            markerMap.get(BiomarkerType.BMI),
+          ),
+
+          vitaminD: this.formatMarker(
+            markerMap.get(BiomarkerType.VITAMIN_D),
+          ),
         },
 
         nextSteps,
@@ -246,8 +321,12 @@ export class UsersService {
     };
   }
 
+  // Format biomarker response
   private formatMarker(reading?: BiomarkerReading) {
-    if (!reading) return null;
+    if (!reading) {
+      return null;
+    }
+
     return {
       value: reading.value,
       secondaryValue: reading.secondaryValue,
@@ -257,12 +336,18 @@ export class UsersService {
     };
   }
 
-  private pickLatestDate(a: Date | null, b: Date | null): Date | null {
+  // Get the latest date
+  private pickLatestDate(
+    a: Date | null,
+    b: Date | null,
+  ): Date | null {
     if (!a) return b;
     if (!b) return a;
+
     return a.getTime() >= b.getTime() ? a : b;
   }
 
+  // Calculate health score
   private computeHealthScore(
     profileComplete: boolean,
     markers: BiomarkerReading[],
@@ -276,6 +361,7 @@ export class UsersService {
 
     for (const marker of markers) {
       const score = this.scoreMarker(marker);
+
       if (score !== null) {
         total += score;
         count += 1;
@@ -288,31 +374,76 @@ export class UsersService {
 
     const baseScore = total / count;
     const profileAdjustment = profileComplete ? 2 : 0;
-    return Math.min(100, Math.max(0, Math.round(baseScore + profileAdjustment)));
+
+    return Math.min(
+      100,
+      Math.max(0, Math.round(baseScore + profileAdjustment)),
+    );
   }
 
-  private scoreMarker(marker: BiomarkerReading): number | null {
+  // Score individual biomarker
+  private scoreMarker(
+    marker: BiomarkerReading,
+  ): number | null {
     switch (marker.type) {
       case BiomarkerType.HEART_RATE:
-        return marker.value >= 60 && marker.value <= 100 ? 92 : 70;
+        return marker.value >= 60 && marker.value <= 100
+          ? 92
+          : 70;
+
       case BiomarkerType.BLOOD_PRESSURE: {
-        const sys = marker.value;
-        const dia = marker.secondaryValue ?? 80;
-        if (sys >= 90 && sys <= 120 && dia >= 60 && dia <= 80) return 95;
-        if (sys <= 135 && dia <= 88) return 78;
+        const systolic = marker.value;
+        const diastolic = marker.secondaryValue ?? 80;
+
+        if (
+          systolic >= 90 &&
+          systolic <= 120 &&
+          diastolic >= 60 &&
+          diastolic <= 80
+        ) {
+          return 95;
+        }
+
+        if (systolic <= 135 && diastolic <= 88) {
+          return 78;
+        }
+
         return 60;
       }
+
       case BiomarkerType.BMI:
-        if (marker.value >= 18.5 && marker.value <= 24.9) return 95;
-        if (marker.value >= 17 && marker.value <= 29.9) return 75;
+        if (marker.value >= 18.5 && marker.value <= 24.9) {
+          return 95;
+        }
+
+        if (marker.value >= 17 && marker.value <= 29.9) {
+          return 75;
+        }
+
         return 60;
+
       case BiomarkerType.VITAMIN_D:
-        if (marker.value >= 30 && marker.value <= 80) return 94;
-        if (marker.value >= 20) return 74;
+        if (marker.value >= 30 && marker.value <= 80) {
+          return 94;
+        }
+
+        if (marker.value >= 20) {
+          return 74;
+        }
+
         return 58;
+
       case BiomarkerType.CHOLESTEROL:
-        return marker.value < 200 ? 92 : marker.value < 240 ? 74 : 58;
+        return marker.value < 200
+          ? 92
+          : marker.value < 240
+            ? 74
+            : 58;
+
       case BiomarkerType.WEIGHT:
+        return null;
+
+      default:
         return null;
     }
   }
