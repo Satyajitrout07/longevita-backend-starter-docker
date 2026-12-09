@@ -70,6 +70,7 @@ model User {
   bookings            HealthTestBooking[]
   biomarkers          BiomarkerReading[]
   subscription        UserSubscription?
+  careMessages        CareMessage[]
   actionItems         UserActionItem[]
 
   @@index([role, status])
@@ -120,7 +121,7 @@ model HealthTestBooking {
   updatedAt           DateTime      @updatedAt @map("updated_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId, scheduledAt])
   @@map("health_test_bookings")
 }
@@ -144,8 +145,6 @@ model BiomarkerReading {
   @@map("biomarker_readings")
 }
 
-model UserSubscription {
-  id        String     @id @default(uuid()) @db.Uuid
 model Plan {
   id           String @id @default(uuid()) @db.Uuid
   code         String @unique @db.VarChar(40)
@@ -174,6 +173,8 @@ model UserSubscription {
 
   @@index([planId])
   @@map("user_subscriptions")
+}
+
 model CareMessage {
   id         String    @id @default(uuid()) @db.Uuid
   userId     String    @map("user_id") @db.Uuid
