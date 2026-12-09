@@ -10,6 +10,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { readThrottleConfig } from '../throttle.config';
 import { AuthService } from './auth.service';
 import { AuthenticatedRequest } from './auth.types';
 import { JwtAuthGuard } from './jwt-auth.guard';
@@ -20,12 +22,20 @@ import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 
+const strictAuthThrottle = {
+  default: {
+    limit: () => readThrottleConfig((key) => process.env[key]).authLimit,
+    ttl: () => readThrottleConfig((key) => process.env[key]).authTtlMs,
+  },
+};
+
 @ApiTags('Authentication')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Post('register')
+  @Throttle(strictAuthThrottle)
   @ApiOperation({ summary: 'Register a member account' })
   register(@Body() dto: RegisterDto) {
     return this.auth.register(dto);
@@ -33,6 +43,7 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @Throttle(strictAuthThrottle)
   @ApiOperation({ summary: 'Log in with email and password' })
   login(@Body() dto: LoginDto) {
     return this.auth.login(dto);
@@ -40,6 +51,7 @@ export class AuthController {
 
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
+  @Throttle(strictAuthThrottle)
   @ApiOperation({ summary: 'Rotate refresh token and issue a new access token' })
   refresh(@Body() dto: RefreshTokenDto) {
     return this.auth.refreshTokens(dto);
@@ -66,6 +78,7 @@ export class AuthController {
 
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
+  @Throttle(strictAuthThrottle)
   @ApiOperation({ summary: 'Request a password reset token' })
   forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.auth.forgotPassword(dto);
@@ -73,6 +86,7 @@ export class AuthController {
 
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
+  @Throttle(strictAuthThrottle)
   @ApiOperation({ summary: 'Reset password using a valid reset token' })
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.auth.resetPassword(dto);

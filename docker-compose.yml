@@ -31,6 +31,11 @@ services:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-longevita_dev_password}@db:5432/longevita?schema=public
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env before starting Docker Compose}
       JWT_EXPIRES_IN: 15m
+      # Defaults match src/throttle.config.ts. Empty or invalid values fall back there.
+      THROTTLE_TTL_MS: ${THROTTLE_TTL_MS:-60000}
+      THROTTLE_LIMIT: ${THROTTLE_LIMIT:-100}
+      AUTH_THROTTLE_TTL_MS: ${AUTH_THROTTLE_TTL_MS:-60000}
+      AUTH_THROTTLE_LIMIT: ${AUTH_THROTTLE_LIMIT:-5}
     ports:
       - "4000:4000"
     volumes:

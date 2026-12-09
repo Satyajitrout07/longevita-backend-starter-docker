@@ -72,10 +72,30 @@ const result = await response.json();
 if (!response.ok) throw new Error(result.message || 'Login failed');
 ```
 
-Store tokens carefully. For production, prefer short-lived access tokens and a properly implemented refresh-token/session design; avoid persistent browser storage for sensitive authentication tokens where possible. This starter intentionally does not implement refresh tokens, email verification, password reset, MFA, rate limiting, or role guards yet. Add and test these before production.
+Store tokens carefully. For production, prefer short-lived access tokens and a properly implemented refresh-token/session design; avoid persistent browser storage for sensitive authentication tokens where possible. This starter intentionally does not implement email verification or MFA yet. Add and test these before production.
 
 Registration always creates a `MEMBER`; never accept a role from the public registration request. Create staff/admin accounts through a separately authorized administrative workflow.
 
+## Rate limiting
+
+Every API route has a baseline limit. These authentication routes use a stricter limit: `POST /api/v1/auth/login`, `POST /api/v1/auth/register`, `POST /api/v1/auth/forgot-password`, `POST /api/v1/auth/reset-password`, and `POST /api/v1/auth/refresh`.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `THROTTLE_TTL_MS` | `60000` | Baseline window in milliseconds |
+| `THROTTLE_LIMIT` | `100` | Maximum requests per client IP and route in that window |
+| `AUTH_THROTTLE_TTL_MS` | `60000` | Window for the five authentication routes above |
+| `AUTH_THROTTLE_LIMIT` | `5` | Maximum requests per client IP for those routes. Kept below `THROTTLE_LIMIT` |
+
+Missing or invalid values fall back to the defaults. A client that exceeds the limit receives HTTP 429:
+
+```json
+{
+  "statusCode": 429,
+  "message": "Too many requests. Please try again later.",
+  "error": "Too Many Requests"
+}
+```
 
 ## Run the full stack with Docker Compose
 
