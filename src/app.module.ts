@@ -20,6 +20,7 @@ import { HealthTestsModule } from './health-tests/health-tests.module';
 import { BiomarkersModule } from './biomarkers/biomarkers.module';
 import { AppController } from './app.controller';
 import { ActionItemsModule } from './action-items/action-items.module';
+import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { buildThrottlerOptions, RATE_LIMIT_MESSAGE } from './throttle.config';
 
 @Catch(ThrottlerException)
@@ -51,6 +52,7 @@ export class RateLimitExceptionFilter implements ExceptionFilter {
     HealthTestsModule,
     BiomarkersModule,
     ActionItemsModule,
+    SubscriptionsModule,
   ],
   controllers: [AppController],
   providers: [
