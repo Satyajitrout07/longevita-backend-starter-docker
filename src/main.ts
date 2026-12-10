@@ -9,6 +9,7 @@ import {
 import helmet from 'helmet';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { readTrustProxySetting } from './throttle.config';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(
@@ -29,6 +30,9 @@ async function bootstrap() {
   });
 
   const config = app.get(ConfigService);
+
+  // Respect X-Forwarded-* headers only when TRUST_PROXY is explicitly configured
+  app.set('trust proxy', readTrustProxySetting((key) => config.get(key)));
 
   // API prefix
   app.setGlobalPrefix('api/v1');
