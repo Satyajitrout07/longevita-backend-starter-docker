@@ -21,6 +21,8 @@ import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { VerifyEmailDto } from './dto/verify-email.dto';
+import { ResendVerificationDto } from './dto/resend-verification.dto';
 
 const strictAuthThrottle = {
   default: {
@@ -79,7 +81,7 @@ export class AuthController {
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
   @Throttle(strictAuthThrottle)
-  @ApiOperation({ summary: 'Request a password reset token' })
+  @ApiOperation({ summary: 'Email password reset instructions' })
   forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.auth.forgotPassword(dto);
   }
@@ -90,6 +92,22 @@ export class AuthController {
   @ApiOperation({ summary: 'Reset password using a valid reset token' })
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.auth.resetPassword(dto);
+  }
+
+  @Post('verify-email')
+  @HttpCode(HttpStatus.OK)
+  @Throttle(strictAuthThrottle)
+  @ApiOperation({ summary: 'Verify an email address with the token from the email' })
+  verifyEmail(@Body() dto: VerifyEmailDto) {
+    return this.auth.verifyEmail(dto);
+  }
+
+  @Post('resend-verification')
+  @HttpCode(HttpStatus.OK)
+  @Throttle(strictAuthThrottle)
+  @ApiOperation({ summary: 'Send a new email verification link' })
+  resendVerification(@Body() dto: ResendVerificationDto) {
+    return this.auth.resendVerification(dto);
   }
 
   @Get('me')

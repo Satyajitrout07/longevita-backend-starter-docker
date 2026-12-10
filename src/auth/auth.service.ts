@@ -7,21 +7,28 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
-import { UserRole } from '@prisma/client';
+import { Prisma, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { MailService } from '../notifications/mail.service';
+import { isDevResetTokenAllowed } from '../notifications/mail.config';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { VerifyEmailDto } from './dto/verify-email.dto';
+import { ResendVerificationDto } from './dto/resend-verification.dto';
 import { STARTER_PLAN_CODE } from '../subscriptions/plan.util';
 
 const BCRYPT_ROUNDS = 12;
 const RESET_TOKEN_TTL_MINUTES = 30;
+const EMAIL_VERIFICATION_TTL_HOURS = 24;
 const ANNUAL_ASSESSMENT_DUE_DAYS = 10;
+const RESET_EMAIL_EXPIRES_IN = `${RESET_TOKEN_TTL_MINUTES} minutes`;
+const VERIFICATION_EMAIL_EXPIRES_IN = `${EMAIL_VERIFICATION_TTL_HOURS} hours`;
 
 @Injectable()
 export class AuthService {
@@ -31,6 +38,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
+    private readonly mail: MailService,
   ) {}
 
   // Safe field selection to ensure passwordHash is never returned
@@ -45,6 +53,7 @@ export class AuthService {
     profileImage: true,
     role: true,
     status: true,
+    emailVerifiedAt: true,
     createdAt: true,
     updatedAt: true,
   } as const;
@@ -61,7 +70,7 @@ export class AuthService {
       Date.now() + ANNUAL_ASSESSMENT_DUE_DAYS * 24 * 60 * 60 * 1000,
     );
 
-    const user = await this.prisma.$transaction(async (tx) => {
+    const { user, verificationToken } = await this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
         data: {
           fullName: dto.fullName.trim(),
@@ -104,8 +113,19 @@ export class AuthService {
         },
       });
 
-      return created;
+      const verificationToken = await this.issueEmailVerificationToken(tx, created.id);
+      return { user: created, verificationToken };
     });
+
+    await this.deliverEmail(() =>
+      this.mail.sendWelcomeEmail({
+        to: user.email,
+        email: user.email,
+        fullName: user.fullName,
+        token: verificationToken,
+        expiresIn: VERIFICATION_EMAIL_EXPIRES_IN,
+      }),
+    );
 
     const tokens = await this.issueTokenPair(user);
 
@@ -137,6 +157,7 @@ export class AuthService {
       profileImage: user.profileImage,
       role: user.role,
       status: user.status,
+      emailVerifiedAt: user.emailVerifiedAt,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };
@@ -249,7 +270,7 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { email } });
 
     const genericMessage =
-      'If an account with that email exists, password reset instructions have been generated.';
+      'If an account with that email exists, password reset instructions have been sent.';
 
     if (!user || user.status !== 'ACTIVE') {
       return { success: true, message: genericMessage };
@@ -275,21 +296,85 @@ export class AuthService {
       }),
     ]);
 
-    const isProd = this.config.get<string>('NODE_ENV') === 'production';
-    if (!isProd) {
-      this.logger.log(`Dev password reset token generated for ${email}`);
-    }
+    await this.deliverEmail(() =>
+      this.mail.sendPasswordResetEmail({
+        to: user.email,
+        fullName: user.fullName,
+        token: rawToken,
+        expiresIn: RESET_EMAIL_EXPIRES_IN,
+      }),
+    );
 
     return {
       success: true,
       message: genericMessage,
-      ...(!isProd && {
+      ...(this.allowsDevResetToken() && {
         data: {
           devResetToken: rawToken,
           expiresAt,
         },
       }),
     };
+  }
+
+  async verifyEmail(dto: VerifyEmailDto) {
+    const tokenHash = this.hashOpaqueToken(dto.token.trim());
+    const record = await this.prisma.emailVerificationToken.findUnique({
+      where: { tokenHash },
+      include: { user: true },
+    });
+
+    if (!record || record.usedAt !== null || record.expiresAt <= new Date()) {
+      throw new BadRequestException('Invalid or expired verification token');
+    }
+
+    if (record.user.status !== 'ACTIVE') {
+      throw new UnauthorizedException('This account is disabled');
+    }
+
+    const verifiedAt = record.user.emailVerifiedAt ?? new Date();
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: record.userId },
+        data: { emailVerifiedAt: verifiedAt },
+      }),
+      this.prisma.emailVerificationToken.update({
+        where: { id: record.id },
+        data: { usedAt: new Date() },
+      }),
+    ]);
+
+    return {
+      success: true,
+      message: 'Email verified successfully',
+    };
+  }
+
+  async resendVerification(dto: ResendVerificationDto) {
+    const email = dto.email.trim().toLowerCase();
+    const message =
+      'If an account with that email exists and still needs verification, a verification email has been sent.';
+
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user || user.status !== 'ACTIVE' || user.emailVerifiedAt) {
+      return { success: true, message };
+    }
+
+    const rawToken = await this.prisma.$transaction((tx) =>
+      this.issueEmailVerificationToken(tx, user.id),
+    );
+
+    await this.deliverEmail(() =>
+      this.mail.sendVerificationEmail({
+        to: user.email,
+        fullName: user.fullName,
+        token: rawToken,
+        expiresIn: VERIFICATION_EMAIL_EXPIRES_IN,
+      }),
+    );
+
+    return { success: true, message };
   }
 
   async resetPassword(dto: ResetPasswordDto) {
@@ -381,5 +466,46 @@ export class AuthService {
 
   private hashOpaqueToken(token: string): string {
     return createHash('sha256').update(token).digest('hex');
+  }
+
+  /** Raw reset tokens are returned only for local development and automated tests. */
+  private allowsDevResetToken(): boolean {
+    return isDevResetTokenAllowed(this.config.get<string>('NODE_ENV'));
+  }
+
+  /**
+   * Stores a new verification token and invalidates older unused tokens.
+   * The raw token is returned to the caller so it can be emailed. It is not stored.
+   */
+  private async issueEmailVerificationToken(
+    tx: Prisma.TransactionClient,
+    userId: string,
+  ): Promise<string> {
+    const rawToken = randomBytes(32).toString('hex');
+    const now = new Date();
+
+    await tx.emailVerificationToken.updateMany({
+      where: { userId, usedAt: null },
+      data: { usedAt: now },
+    });
+    await tx.emailVerificationToken.create({
+      data: {
+        userId,
+        tokenHash: this.hashOpaqueToken(rawToken),
+        expiresAt: new Date(now.getTime() + EMAIL_VERIFICATION_TTL_HOURS * 60 * 60 * 1000),
+      },
+    });
+
+    return rawToken;
+  }
+
+  /** Email delivery must not change the API result or reveal the token. */
+  private async deliverEmail(send: () => Promise<void>): Promise<void> {
+    try {
+      await send();
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'Unknown mail error';
+      this.logger.error(`Email delivery failed: ${reason}`);
+    }
   }
 }
