@@ -10,7 +10,7 @@ NestJS + TypeScript + PostgreSQL + Prisma starter for the existing React/Vite fr
 
 ## Setup
 
-1. Copy `.env.example` to `.env`.
+1. Create a `.env` file in the project root.
 2. Update `DATABASE_URL` with your PostgreSQL username, password, host, port, and database name.
 3. Replace `JWT_SECRET` with a strong random secret. Never commit `.env`.
 4. Install dependencies:
@@ -101,7 +101,7 @@ Missing or invalid values fall back to the defaults. A client that exceeds the l
 
 Prerequisites: Docker Desktop (or Docker Engine with Compose).
 
-1. Copy `.env.example` to `.env`.
+1. Create a `.env` file in the project root.
 2. Set `JWT_SECRET` to a strong random secret in `.env`.
 3. Set `POSTGRES_PASSWORD` in `.env` to a development database password. The Compose file uses this for PostgreSQL and the API connection.
 4. For Docker Compose, the API uses hostname `db` inside the Docker network; do not use `localhost` in the Compose database URL.
