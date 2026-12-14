@@ -120,10 +120,53 @@ model HealthTestBooking {
   createdAt           DateTime      @default(now()) @map("created_at")
   updatedAt           DateTime      @updatedAt @map("updated_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user    User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reports HealthTestReport[]
 
   @@index([userId, scheduledAt])
   @@map("health_test_bookings")
+}
+
+model HealthTestCategory {
+  id        String       @id @db.VarChar(40)
+  name      String       @db.VarChar(120)
+  tagline   String       @db.Text
+  sortOrder Int          @default(0) @map("sort_order")
+  tests     HealthTest[]
+
+  @@map("health_test_categories")
+}
+
+model HealthTest {
+  id               String             @id @db.VarChar(80)
+  categoryId       String             @map("category_id") @db.VarChar(40)
+  groupName        String             @map("group_name") @db.VarChar(80)
+  name             String             @db.VarChar(160)
+  popular          Boolean            @default(false)
+  sampleType       String             @map("sample_type") @db.VarChar(80)
+  placeholderPrice Float              @map("placeholder_price")
+  shortDescription String             @map("short_description") @db.Text
+  biomarkers       Json
+  preparation      String             @db.Text
+  category         HealthTestCategory @relation(fields: [categoryId], references: [id])
+
+  @@index([categoryId, popular])
+  @@map("health_tests")
+}
+
+model HealthTestReport {
+  id        String   @id @default(uuid()) @db.Uuid
+  bookingId String   @map("booking_id") @db.Uuid
+  title     String   @db.VarChar(160)
+  notes     String?  @db.Text
+  fileUrl   String   @map("file_url") @db.VarChar(500)
+  createdBy String   @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  booking HealthTestBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@index([bookingId])
+  @@map("health_test_reports")
 }
 
 model BiomarkerReading {

@@ -9,6 +9,7 @@
     "start:prod": "node dist/main",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
+    "prisma:seed": "npx tsx prisma/seed.ts",
     "prisma:studio": "prisma studio"
   },
   "dependencies": {
@@ -35,6 +36,7 @@
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.2",
     "prisma": "6.19.0",
+    "tsx": "^4.23.16",
     "typescript": "^5.7.2"
   }
 }

@@ -5,7 +5,6 @@ import {
   HttpCode,
   HttpStatus,
   Param,
-  ParseEnumPipe,
   ParseUUIDPipe,
   Patch,
   Post,
@@ -20,13 +19,16 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { BookingStatus, UserRole } from '@prisma/client';
+import { UserRole } from '@prisma/client';
 import { AuthenticatedRequest } from '../auth/auth.types';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { HealthTestsService } from './health-tests.service';
+import { CatalogQueryDto } from './dto/catalog-query.dto';
 import { CreateBookingDto } from './dto/create-booking.dto';
+import { CreateReportDto } from './dto/create-report.dto';
+import { ListBookingsQueryDto } from './dto/list-bookings-query.dto';
 import { UpdateBookingStatusDto } from './dto/update-booking-status.dto';
 
 @ApiTags('Health Tests')
@@ -35,10 +37,13 @@ export class HealthTestsController {
   constructor(private readonly healthTestsService: HealthTestsService) {}
 
   @Get('catalog')
-  @ApiOperation({ summary: 'Get full health testing catalog categories and tests' })
+  @ApiOperation({ summary: 'Get health test categories and tests' })
+  @ApiQuery({ name: 'categoryId', required: false })
+  @ApiQuery({ name: 'popular', required: false, type: Boolean })
+  @ApiQuery({ name: 'q', required: false, description: 'Search test name or description' })
   @ApiResponse({ status: 200, description: 'Catalog retrieved successfully' })
-  getCatalog() {
-    return this.healthTestsService.getCatalog();
+  getCatalog(@Query() query: CatalogQueryDto) {
+    return this.healthTestsService.getCatalog(query);
   }
 
   @Post('bookings')
@@ -60,15 +65,13 @@ export class HealthTestsController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'List authenticated user health test bookings' })
-  @ApiQuery({ name: 'status', enum: BookingStatus, required: false })
   @ApiResponse({ status: 200, description: 'Bookings retrieved successfully' })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   listMyBookings(
     @Req() req: AuthenticatedRequest,
-    @Query('status', new ParseEnumPipe(BookingStatus, { optional: true }))
-    status?: BookingStatus,
+    @Query() query: ListBookingsQueryDto,
   ) {
-    return this.healthTestsService.listUserBookings(req.user.sub, status);
+    return this.healthTestsService.listUserBookings(req.user.sub, query);
   }
 
   @Get('bookings/admin/all')
@@ -76,14 +79,10 @@ export class HealthTestsController {
   @Roles(UserRole.DOCTOR, UserRole.CLINIC_ADMIN, UserRole.SUPER_ADMIN)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'List all member bookings (Doctor/Admin only)' })
-  @ApiQuery({ name: 'status', enum: BookingStatus, required: false })
   @ApiResponse({ status: 200, description: 'All bookings retrieved' })
   @ApiResponse({ status: 403, description: 'Forbidden' })
-  listAllBookings(
-    @Query('status', new ParseEnumPipe(BookingStatus, { optional: true }))
-    status?: BookingStatus,
-  ) {
-    return this.healthTestsService.listAllBookings(status);
+  listAllBookings(@Query() query: ListBookingsQueryDto) {
+    return this.healthTestsService.listAllBookings(query);
   }
 
   @Get('bookings/:id')
@@ -130,6 +129,7 @@ export class HealthTestsController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Update booking status (Doctor/Admin only)' })
   @ApiResponse({ status: 200, description: 'Booking status updated' })
+  @ApiResponse({ status: 400, description: 'Invalid status transition' })
   @ApiResponse({ status: 403, description: 'Forbidden' })
   @ApiResponse({ status: 404, description: 'Booking not found' })
   updateBookingStatus(
@@ -137,5 +137,37 @@ export class HealthTestsController {
     @Body() dto: UpdateBookingStatusDto,
   ) {
     return this.healthTestsService.updateBookingStatus(id, dto.status);
+  }
+
+  @Post('bookings/:id/reports')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.DOCTOR, UserRole.CLINIC_ADMIN, UserRole.SUPER_ADMIN)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Register a lab report for a completed booking' })
+  @ApiResponse({ status: 201, description: 'Lab report saved' })
+  @ApiResponse({ status: 400, description: 'Booking is not completed' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
+  @ApiResponse({ status: 404, description: 'Booking not found' })
+  createReport(
+    @Req() req: AuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateReportDto,
+  ) {
+    return this.healthTestsService.createReport(req.user.sub, id, dto);
+  }
+
+  @Get('bookings/:id/reports')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'List lab reports for a booking' })
+  @ApiResponse({ status: 200, description: 'Lab reports retrieved' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
+  @ApiResponse({ status: 404, description: 'Booking not found' })
+  listReports(
+    @Req() req: AuthenticatedRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.healthTestsService.listReports(req.user.sub, req.user.role, id);
   }
 }
