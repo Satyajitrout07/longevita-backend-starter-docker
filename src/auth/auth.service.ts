@@ -17,6 +17,7 @@ import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { STARTER_PLAN_CODE } from '../subscriptions/plan.util';
 
 const BCRYPT_ROUNDS = 12;
 const RESET_TOKEN_TTL_MINUTES = 30;
@@ -71,10 +72,22 @@ export class AuthService {
         select: this.safeUserSelect,
       });
 
+      const defaultPlan =
+        (await tx.plan.findUnique({ where: { code: STARTER_PLAN_CODE } })) ??
+        (await tx.plan.findFirst({
+          orderBy: [{ priceMonthly: 'asc' }, { code: 'asc' }],
+        }));
+      if (!defaultPlan) {
+        throw new BadRequestException(
+          'No membership plan is available. Add a plan before registering members.',
+        );
+      }
+
       await tx.userSubscription.create({
         data: {
           userId: created.id,
-          planName: 'Standard',
+          planId: defaultPlan.id,
+          planName: defaultPlan.name,
           status: 'ACTIVE',
         },
       });

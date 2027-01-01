@@ -290,6 +290,8 @@ export class UsersService {
             }
           : null,
 
+        // Taken from user_subscriptions, which follows the plans table.
+        // The fallback is only used when a member has no subscription row yet.
         plan: {
           name: subscription?.planName ?? 'Standard',
           status: subscription?.status ?? PlanStatus.ACTIVE,
