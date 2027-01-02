@@ -42,6 +42,10 @@ NestJS + TypeScript + PostgreSQL + Prisma starter for the existing React/Vite fr
 
 - `POST /api/v1/auth/register`
 - `POST /api/v1/auth/login`
+- `POST /api/v1/auth/forgot-password`
+- `POST /api/v1/auth/reset-password`
+- `POST /api/v1/auth/verify-email`
+- `POST /api/v1/auth/resend-verification`
 - `GET /api/v1/auth/me` (send `Authorization: Bearer <accessToken>`)
 
 ## Example registration body
@@ -72,19 +76,35 @@ const result = await response.json();
 if (!response.ok) throw new Error(result.message || 'Login failed');
 ```
 
-Store tokens carefully. For production, prefer short-lived access tokens and a properly implemented refresh-token/session design; avoid persistent browser storage for sensitive authentication tokens where possible. This starter intentionally does not implement email verification or MFA yet. Add and test these before production.
+Store tokens carefully. For production, prefer short-lived access tokens and a properly implemented refresh-token/session design; avoid persistent browser storage for sensitive authentication tokens where possible. Registration sends a welcome email with a verification link. Complete verification with `POST /api/v1/auth/verify-email`. MFA is not implemented yet.
+
+## Email
+
+Account emails (welcome, email verification, and password reset) go through SMTP. Set these variables for SendGrid, Amazon SES, Resend SMTP, or any other SMTP server:
+
+| Variable | Local default | Purpose |
+| --- | --- | --- |
+| `MAIL_HOST` | empty | SMTP host. Empty in development logs the email instead of sending it |
+| `MAIL_PORT` | `587` | SMTP port. Port `465` turns on TLS unless `MAIL_SECURE` is set |
+| `MAIL_SECURE` | `false` | `true` for implicit TLS |
+| `MAIL_USER` | empty | SMTP username |
+| `MAIL_PASSWORD` | empty | SMTP password or provider API key |
+| `MAIL_FROM` | `Longevita <no-reply@localhost>` | From address |
+| `FRONTEND_URL` | `http://localhost:3000` | Base URL used in email links |
+
+`NODE_ENV=production` requires `MAIL_HOST`. The API will not start in production without it. Password reset responses include `devResetToken` only when `NODE_ENV` is `development` or `test`. Production responses never include reset or verification tokens.
 
 Registration always creates a `MEMBER`; never accept a role from the public registration request. Create staff/admin accounts through a separately authorized administrative workflow.
 
 ## Rate limiting
 
-Every API route has a baseline limit. These authentication routes use a stricter limit: `POST /api/v1/auth/login`, `POST /api/v1/auth/register`, `POST /api/v1/auth/forgot-password`, `POST /api/v1/auth/reset-password`, and `POST /api/v1/auth/refresh`.
+Every API route has a baseline limit. These authentication routes use a stricter limit: `POST /api/v1/auth/login`, `POST /api/v1/auth/register`, `POST /api/v1/auth/forgot-password`, `POST /api/v1/auth/reset-password`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/verify-email`, and `POST /api/v1/auth/resend-verification`.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `THROTTLE_TTL_MS` | `60000` | Baseline window in milliseconds |
 | `THROTTLE_LIMIT` | `100` | Maximum requests per client IP and route in that window |
-| `AUTH_THROTTLE_TTL_MS` | `60000` | Window for the five authentication routes above |
+| `AUTH_THROTTLE_TTL_MS` | `60000` | Window for the authentication routes above |
 | `AUTH_THROTTLE_LIMIT` | `5` | Maximum requests per client IP for those routes. Kept below `THROTTLE_LIMIT` |
 
 Missing or invalid values fall back to the defaults. A client that exceeds the limit receives HTTP 429:
