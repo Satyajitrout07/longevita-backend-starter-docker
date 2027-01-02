@@ -36,6 +36,7 @@ services:
       THROTTLE_LIMIT: ${THROTTLE_LIMIT:-100}
       AUTH_THROTTLE_TTL_MS: ${AUTH_THROTTLE_TTL_MS:-60000}
       AUTH_THROTTLE_LIMIT: ${AUTH_THROTTLE_LIMIT:-5}
+      APP_TIMEZONE: ${APP_TIMEZONE:-UTC}
       # Leave MAIL_HOST empty in local development to log emails instead of sending them.
       # SendGrid, Amazon SES, and Resend all work by setting their SMTP host here.
       MAIL_HOST: ${MAIL_HOST:-}

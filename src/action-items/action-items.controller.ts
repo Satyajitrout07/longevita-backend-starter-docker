@@ -10,7 +10,6 @@ import {
   ParseUUIDPipe,
   BadRequestException,
 } from '@nestjs/common';
-import { Request } from 'express';
 import {
   ApiBearerAuth,
   ApiTags,
@@ -19,13 +18,8 @@ import {
 import { ActionItemStatus } from '@prisma/client';
 
 import { ActionItemsService } from './action-items.service';
+import { AuthenticatedRequest } from '../auth/auth.types';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-
-interface AuthenticatedRequest extends Request {
-  user: {
-    sub: string;
-  };
-}
 
 @ApiTags('Action Items')
 @ApiBearerAuth()
