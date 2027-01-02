@@ -1,9 +1,8 @@
 /**
- * Illustrative health testing catalog for the Longevita Health Test Explorer.
- * Separated from UI components so it can be replaced seamlessly by NestJS API responses.
+ * Seed source for the health test catalog. The API reads categories and tests
+ * from PostgreSQL; run `npm run prisma:seed` after migrating.
  *
- * NOTE: Biomarker lists and placeholder pricing are strictly illustrative
- * for frontend discovery and do not represent validated diagnostic claims or final clinical pricing.
+ * Biomarker lists and placeholder prices are illustrative, not clinical pricing.
  */
 
 export const HEALTH_CATEGORIES = [

@@ -22,6 +22,7 @@ import { AppController } from './app.controller';
 import { ActionItemsModule } from './action-items/action-items.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { AdminModule } from './admin/admin.module';
+import { CareMessagesModule } from './care-messages/care-messages.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { buildThrottlerOptions, RATE_LIMIT_MESSAGE } from './throttle.config';
 
@@ -56,6 +57,7 @@ export class RateLimitExceptionFilter implements ExceptionFilter {
     ActionItemsModule,
     SubscriptionsModule,
     AdminModule,
+    CareMessagesModule,
     NotificationsModule,
   ],
   controllers: [AppController],
@@ -71,4 +73,3 @@ export class RateLimitExceptionFilter implements ExceptionFilter {
   ],
 })
 export class AppModule {}
-

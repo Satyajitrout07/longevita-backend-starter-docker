@@ -15,15 +15,24 @@ import { Type } from 'class-transformer';
 export class SelectedTestItemDto {
   @ApiProperty({ example: 'heart-advanced-lipid' })
   @IsString()
+  @MaxLength(80)
   id!: string;
 
-  @ApiProperty({ example: 'Advanced Lipid & ApoB Panel' })
+  @ApiPropertyOptional({
+    example: 'Advanced Lipid & ApoB Panel',
+    description: 'Ignored. The name is taken from the catalog.',
+  })
+  @IsOptional()
   @IsString()
-  name!: string;
+  name?: string;
 
-  @ApiProperty({ example: 'heart-health' })
+  @ApiPropertyOptional({
+    example: 'heart-health',
+    description: 'Ignored. The category is taken from the catalog.',
+  })
+  @IsOptional()
   @IsString()
-  categoryId!: string;
+  categoryId?: string;
 }
 
 export class CreateBookingDto {
@@ -52,7 +61,10 @@ export class CreateBookingDto {
   @IsDateString()
   scheduledAt?: string;
 
-  @ApiPropertyOptional({ example: 95 })
+  @ApiPropertyOptional({
+    example: 95,
+    description: 'Ignored. The estimate is the sum of catalog prices.',
+  })
   @IsOptional()
   @IsNumber()
   @Min(0)
@@ -62,9 +74,4 @@ export class CreateBookingDto {
   @IsOptional()
   @IsString()
   notes?: string;
-
-  @ApiPropertyOptional({ example: '2026-11-29T08:00:00.000Z' })
-  @IsOptional()
-  @IsString()
-  createdAt?: string;
 }
