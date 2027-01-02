@@ -123,6 +123,7 @@ model HealthTestBooking {
   user    User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   reports HealthTestReport[]
 
+  @@index([userId, status])
   @@index([userId, scheduledAt])
   @@map("health_test_bookings")
 }
