@@ -1,6 +1,7 @@
 node_modules
-.env
 dist
+.env
 *.log
 coverage
 tsconfig.json
+*.tsbuildinfo
