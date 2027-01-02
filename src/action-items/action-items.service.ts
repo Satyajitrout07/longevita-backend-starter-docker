@@ -1,31 +1,23 @@
 import {
+  ConflictException,
   Injectable,
   NotFoundException,
-  ConflictException,
 } from '@nestjs/common';
-
-import { PrismaService,  } from '../prisma/prisma.service';
+import { ConfigService } from '@nestjs/config';
 import { ActionItemStatus } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { daysRemainingUntil } from './days-remaining.util';
+
 @Injectable()
 export class ActionItemsService {
-  constructor(private readonly prisma: PrismaService) {}
-
-  
-  private calculateDaysRemaining(dueDate: Date | null): number | null {
-    if (!dueDate) return null;
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const due = new Date(dueDate);
-    due.setHours(0, 0, 0, 0);
-
-    return Math.ceil(
-      (due.getTime() - today.getTime()) / (1000 * 60 * 60 * 24),
-    );
-  }
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+  ) {}
 
   async findAll(userId: string, status?: ActionItemStatus) {
+    const now = new Date();
+    const timeZone = this.timeZone();
     const actionItems = await this.prisma.userActionItem.findMany({
       where: {
         userId,
@@ -40,12 +32,11 @@ export class ActionItemsService {
       success: true,
       data: actionItems.map((item) => ({
         ...item,
-        daysRemaining: this.calculateDaysRemaining(item.dueDate),
+        daysRemaining: daysRemainingUntil(item.dueDate, now, timeZone),
       })),
     };
   }
 
-  
   async complete(userId: string, id: string) {
     const result = await this.prisma.userActionItem.updateMany({
       where: {
@@ -60,16 +51,10 @@ export class ActionItemsService {
     });
 
     if (result.count === 0) {
-      const item = await this.prisma.userActionItem.findFirst({
-        where: { id, userId },
-      });
-
-      if (!item) {
-        throw new NotFoundException('Action item not found');
-      }
-
-      throw new ConflictException(
-        'Only pending action items can be completed',
+      await this.rejectUnavailableTransition(
+        userId,
+        id,
+        ActionItemStatus.COMPLETED,
       );
     }
 
@@ -79,7 +64,6 @@ export class ActionItemsService {
     };
   }
 
-  
   async dismiss(userId: string, id: string) {
     const result = await this.prisma.userActionItem.updateMany({
       where: {
@@ -89,20 +73,15 @@ export class ActionItemsService {
       },
       data: {
         status: ActionItemStatus.DISMISSED,
+        dismissedAt: new Date(),
       },
     });
 
     if (result.count === 0) {
-      const item = await this.prisma.userActionItem.findFirst({
-        where: { id, userId },
-      });
-
-      if (!item) {
-        throw new NotFoundException('Action item not found');
-      }
-
-      throw new ConflictException(
-        'Only pending action items can be dismissed',
+      await this.rejectUnavailableTransition(
+        userId,
+        id,
+        ActionItemStatus.DISMISSED,
       );
     }
 
@@ -110,5 +89,57 @@ export class ActionItemsService {
       success: true,
       message: 'Action item dismissed successfully',
     };
+  }
+
+  private async rejectUnavailableTransition(
+    userId: string,
+    id: string,
+    target: typeof ActionItemStatus.COMPLETED | typeof ActionItemStatus.DISMISSED,
+  ): Promise<never> {
+    const item = await this.prisma.userActionItem.findFirst({
+      where: { id, userId },
+    });
+
+    if (!item) {
+      throw new NotFoundException('Action item not found');
+    }
+
+    if (
+      target === ActionItemStatus.COMPLETED &&
+      item.status === ActionItemStatus.COMPLETED
+    ) {
+      throw new ConflictException('Action item is already completed');
+    }
+
+    if (
+      target === ActionItemStatus.DISMISSED &&
+      item.status === ActionItemStatus.DISMISSED
+    ) {
+      throw new ConflictException('Action item is already dismissed');
+    }
+
+    if (
+      target === ActionItemStatus.COMPLETED &&
+      item.status === ActionItemStatus.DISMISSED
+    ) {
+      throw new ConflictException('Dismissed action items cannot be completed');
+    }
+
+    if (
+      target === ActionItemStatus.DISMISSED &&
+      item.status === ActionItemStatus.COMPLETED
+    ) {
+      throw new ConflictException('Completed action items cannot be dismissed');
+    }
+
+    throw new ConflictException(
+      target === ActionItemStatus.COMPLETED
+        ? 'Only pending action items can be completed'
+        : 'Only pending action items can be dismissed',
+    );
+  }
+
+  private timeZone(): string {
+    return this.config.get<string>('APP_TIMEZONE')?.trim() || 'UTC';
   }
 }

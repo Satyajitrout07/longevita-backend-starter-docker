@@ -13,13 +13,18 @@ import {
   PlanStatus,
 } from '@prisma/client';
 
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { bmiForWeight } from '../biomarkers/bmi.util';
+import { daysRemainingUntil } from '../action-items/days-remaining.util';
 import { UpdateUserProfileDto } from './dto/update-user-profile.dto';
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+  ) {}
 
   // Safe user fields. Never return passwordHash.
   private readonly safeUserSelect = {
@@ -232,12 +237,11 @@ export class UsersService {
       title: item.title,
       description: item.description,
       dueDate: item.dueDate,
-      daysRemaining: item.dueDate
-        ? Math.ceil(
-            (item.dueDate.getTime() - now.getTime()) /
-              (24 * 60 * 60 * 1000),
-          )
-        : null,
+      daysRemaining: daysRemainingUntil(
+        item.dueDate,
+        now,
+        this.config.get<string>('APP_TIMEZONE')?.trim() || 'UTC',
+      ),
       status: item.status,
     }));
 

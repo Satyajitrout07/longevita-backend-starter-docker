@@ -261,6 +261,7 @@ model UserActionItem {
   dueDate     DateTime?        @map("due_date")
   status      ActionItemStatus @default(PENDING)
   completedAt DateTime?        @map("completed_at")
+  dismissedAt DateTime?        @map("dismissed_at")
   createdAt   DateTime         @default(now()) @map("created_at")
   updatedAt   DateTime         @updatedAt @map("updated_at")
 
