@@ -14,14 +14,10 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { Request } from 'express';
 import { UsersService } from './users.service';
+import { AuthenticatedRequest } from '../auth/auth.types';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { UpdateUserProfileDto } from './dto/update-user-profile.dto';
-
-type AuthenticatedRequest = Request & {
-  user: { sub: string; email: string; role: string };
-};
 
 @ApiTags('Users')
 @ApiBearerAuth()

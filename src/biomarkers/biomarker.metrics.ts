@@ -4,6 +4,9 @@ export const BIOMARKER_METRICS = [
   'BLOOD_GLUCOSE',
   'BLOOD_PRESSURE',
   'TEMPERATURE',
+  'BMI',
+  'CHOLESTEROL',
+  'VITAMIN_D',
 ] as const;
 
 export type BiomarkerMetricName = (typeof BIOMARKER_METRICS)[number];
@@ -20,6 +23,9 @@ export const METRIC_RULES: Record<BiomarkerMetricName, MetricRule> = {
   BLOOD_GLUCOSE: { unit: 'mg/dL', min: 20, max: 600 },
   BLOOD_PRESSURE: { unit: 'mmHg', min: 70, max: 250 },
   TEMPERATURE: { unit: 'C', min: 30, max: 45 },
+  BMI: { unit: 'kg/m2', min: 10, max: 80 },
+  CHOLESTEROL: { unit: 'mg/dL', min: 50, max: 600 },
+  VITAMIN_D: { unit: 'ng/mL', min: 1, max: 200 },
 };
 
 const DIASTOLIC_MIN = 40;

@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { BiomarkerReading } from '@prisma/client';
+import { BiomarkerReading, BiomarkerType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { UsersService } from '../users/users.service';
 import { BmiResult, bmiForReading } from './bmi.util';
@@ -19,13 +19,14 @@ export class BiomarkersService {
     const reading = await this.prisma.biomarkerReading.create({
       data: {
         userId,
-        metric: dto.metric,
+        type: dto.metric as BiomarkerType,
         value: dto.value,
-        valueSecondary:
-          dto.metric === 'BLOOD_PRESSURE' ? dto.valueSecondary : null,
+        secondaryValue:
+          dto.metric === 'BLOOD_PRESSURE' ? (dto.valueSecondary ?? null) : null,
         unit: dto.unit,
         recordedAt: dto.recordedAt ? new Date(dto.recordedAt) : new Date(),
-        note: dto.note?.trim() ? dto.note.trim() : null,
+        source: 'Manual',
+        notes: dto.note?.trim() ? dto.note.trim() : null,
       },
     });
 
@@ -42,7 +43,7 @@ export class BiomarkersService {
     const readings = await this.prisma.biomarkerReading.findMany({
       where: {
         userId,
-        ...(query.metric ? { metric: query.metric } : {}),
+        ...(query.metric ? { type: query.metric as BiomarkerType } : {}),
       },
       orderBy: { recordedAt: 'desc' },
       take: query.limit ?? 20,
@@ -78,14 +79,14 @@ export class BiomarkersService {
     return {
       id: reading.id,
       userId: reading.userId,
-      metric: reading.metric,
+      metric: reading.type,
       value: reading.value,
-      valueSecondary: reading.valueSecondary,
+      valueSecondary: reading.secondaryValue,
       unit: reading.unit,
       recordedAt: reading.recordedAt,
-      note: reading.note,
+      note: reading.notes,
       createdAt: reading.createdAt,
-      ...bmiForReading(reading.metric, reading.value, heightCm),
+      ...bmiForReading(reading.type, reading.value, heightCm),
     };
   }
 }
@@ -93,7 +94,7 @@ export class BiomarkersService {
 type BiomarkerReadingResponse = {
   id: string;
   userId: string;
-  metric: BiomarkerReading['metric'];
+  metric: BiomarkerReading['type'];
   value: number;
   valueSecondary: number | null;
   unit: string;

@@ -1,71 +1,88 @@
+
 import {
   Controller,
   Get,
-  HttpCode,
-  HttpStatus,
-  Param,
-  ParseUUIDPipe,
   Patch,
-  Req,
+  Param,
+  Query,
   UseGuards,
+  Req,
+  ParseUUIDPipe,
+  BadRequestException,
 } from '@nestjs/common';
+import { Request } from 'express';
 import {
   ApiBearerAuth,
-  ApiOperation,
-  ApiResponse,
   ApiTags,
+  ApiQuery,
 } from '@nestjs/swagger';
-import { Request } from 'express';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { ActionItemsService } from './action-items.service';
+import { ActionItemStatus } from '@prisma/client';
 
-type AuthenticatedRequest = Request & {
-  user: { sub: string; email: string; role: string };
-};
+import { ActionItemsService } from './action-items.service';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+
+interface AuthenticatedRequest extends Request {
+  user: {
+    sub: string;
+  };
+}
 
 @ApiTags('Action Items')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
 @Controller('action-items')
+@UseGuards(JwtAuthGuard)
 export class ActionItemsController {
-  constructor(private readonly actionItemsService: ActionItemsService) {}
+  constructor(
+    private readonly actionItemsService: ActionItemsService,
+  ) {}
 
+  /**
+   * Get logged-in user's action items.
+   * Optional filter: PENDING, COMPLETED, DISMISSED
+   */
   @Get()
-  @ApiOperation({
-    summary: 'List pending and completed action items for the current user',
+  @ApiQuery({
+    name: 'status',
+    required: false,
+    enum: ActionItemStatus,
+    description: 'Optional action item status filter',
   })
-  @ApiResponse({ status: 200, description: 'Action items retrieved successfully' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
-  list(@Req() req: AuthenticatedRequest) {
-    return this.actionItemsService.list(req.user.sub);
+  async findAll(
+    @Req() req: AuthenticatedRequest,
+    @Query('status') status?: string,
+  ) {
+    const allowedStatuses = Object.values(ActionItemStatus);
+
+    if (status && !allowedStatuses.includes(status as ActionItemStatus)) {
+      throw new BadRequestException(
+        `Invalid status. Allowed values: ${allowedStatuses.join(', ')}`,
+      );
+    }
+
+    return this.actionItemsService.findAll(
+      req.user.sub,
+      status as ActionItemStatus | undefined,
+    );
   }
 
+  /**
+   * Complete a pending action item.
+   */
   @Patch(':id/complete')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Mark the current user action item as completed' })
-  @ApiResponse({ status: 200, description: 'Action item completed successfully' })
-  @ApiResponse({ status: 400, description: 'Invalid action item id' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
-  @ApiResponse({ status: 404, description: 'Action item not found' })
-  @ApiResponse({ status: 409, description: 'Action item cannot be completed' })
-  complete(
+  async complete(
     @Req() req: AuthenticatedRequest,
-    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.actionItemsService.complete(req.user.sub, id);
   }
 
+  /**
+   * Dismiss a pending action item.
+   */
   @Patch(':id/dismiss')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Dismiss the current user action item' })
-  @ApiResponse({ status: 200, description: 'Action item dismissed successfully' })
-  @ApiResponse({ status: 400, description: 'Invalid action item id' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
-  @ApiResponse({ status: 404, description: 'Action item not found' })
-  @ApiResponse({ status: 409, description: 'Action item cannot be dismissed' })
-  dismiss(
+  async dismiss(
     @Req() req: AuthenticatedRequest,
-    @Param('id', new ParseUUIDPipe()) id: string,
+    @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.actionItemsService.dismiss(req.user.sub, id);
   }
